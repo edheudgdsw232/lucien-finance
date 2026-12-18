@@ -37,23 +37,15 @@ public class PaymentAccessibilityService extends AccessibilityService {
         StringBuilder sb=new StringBuilder();
         collect(root,sb,0);
         String body=sb.toString().replaceAll("\\s+"," ").trim();
-        if(body.length()<3) return;
-        // WeChat Pay chat cards commonly say "已支付" rather than "支付成功".
-        // Do not reject the whole conversation just because an older message mentions a refund.
-        boolean paid = body.contains("已支付") || body.contains("支付成功") || body.contains("付款成功") || ("com.tencent.mm".equals(pkg) && body.contains("使用") && body.contains("支付"));
-        if(!paid || body.contains("已全额退款") && !body.contains("已支付")) return;
-        // Conversation screens may contain several old cards; prefer the last visible
-        // currency amount, which is normally the newest card in the accessibility tree.
-        Matcher m=AMOUNT.matcher(body);
+        if(body.length()<3) { debug("事件已收到，但页面没有可读文字"); return; }
+        String candidate=findPaymentCard(root,0);
+        if(candidate.isEmpty()) { debug("页面文字已读取，但未找到同时包含付款标记和金额的卡片；长度="+body.length()); return; }
+        Matcher m=AMOUNT.matcher(candidate);
         double amount=-1;
         while(m.find()) { try { amount=Double.parseDouble(m.group(1).replace(",","")); } catch(Exception ignored){} }
-        if(amount<=0) {
-            Matcher p=AMOUNT_PLAIN.matcher(body);
-            while(p.find()) { try { double v=Double.parseDouble(p.group(2)); if(v>0 && v<10000000){amount=v;} } catch(Exception ignored){} }
-        }
-        if(amount<=0 || amount>=10000000) return;
-        String merchant=merchant(body);
-        String fingerprint=pkg+"|"+String.format(Locale.US,"%.2f",amount)+"|"+merchant+"|"+body;
+        if(amount<=0 || amount>=10000000) { debug("找到付款卡片，但金额无法解析"); return; }
+        String merchant=merchant(candidate);
+        String fingerprint=pkg+"|"+String.format(Locale.US,"%.2f",amount)+"|"+merchant+"|"+candidate;
         String hash=sha(fingerprint);
         long now=System.currentTimeMillis();
         if(hash.equals(lastHash) && now-lastAt<12000) return;
@@ -67,9 +59,22 @@ public class PaymentAccessibilityService extends AccessibilityService {
             item.put("category",category(merchant+" "+body));
             item.put("account","com.tencent.mm".equals(pkg)?"微信支付":"支付宝");
             item.put("note",merchant.isEmpty()?"前台支付页面识别":merchant);
-            item.put("source","无障碍界面识别"); enqueue(item);
+            item.put("source","无障碍界面识别"); enqueue(item); debug("识别成功："+String.format(Locale.US,"¥%.2f",amount));
         } catch(Exception ignored){}
     }
+    private String findPaymentCard(AccessibilityNodeInfo n,int depth) {
+        if(n==null || depth>24) return "";
+        StringBuilder own=new StringBuilder(); collect(n,own,0);
+        String text=own.toString().replaceAll("\\s+"," ").trim();
+        boolean cue=text.contains("已支付") || text.contains("支付成功") || text.contains("付款成功") || (text.contains("使用") && text.contains("支付"));
+        boolean money=AMOUNT.matcher(text).find();
+        boolean refund=text.contains("退款金额") || text.contains("已退款") || text.contains("退款成功") || text.contains("已全额退款") || text.contains("退款到");
+        if(cue && money && !refund && text.length()<1800) return text;
+        for(int i=0;i<n.getChildCount();i++){ String found=findPaymentCard(n.getChild(i),depth+1); if(!found.isEmpty()) return found; }
+        return "";
+    }
+    private void debug(String value) { try { getSharedPreferences(PREFS,MODE_PRIVATE).edit().putString("payment_recognition_debug",new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date())+" "+value).apply(); } catch(Exception ignored){} }
+
     private void collect(AccessibilityNodeInfo n,StringBuilder out,int depth) {
         if(n==null || depth>35 || out.length()>12000) return;
         CharSequence t=n.getText(), d=n.getContentDescription();

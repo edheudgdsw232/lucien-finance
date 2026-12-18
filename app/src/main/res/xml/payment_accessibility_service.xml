@@ -5,5 +5,4 @@
     android:notificationTimeout="300"
     android:canRetrieveWindowContent="true"
     android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
-    android:description="@string/accessibility_payment_description"
     android:packageNames="com.tencent.mm,com.eg.android.AlipayGphone" />

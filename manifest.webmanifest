@@ -1,0 +1,11 @@
+{
+  "name": "Lucien Finance",
+  "short_name": "Finance",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#101a2b",
+  "lang": "zh-CN",
+  "description": "个人财务管理与储蓄目标追踪"
+}

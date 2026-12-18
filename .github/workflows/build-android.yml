@@ -10,6 +10,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -19,19 +22,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - uses: android-actions/setup-android@v3
-      - name: Locate Android SDK and install platform
+      - name: Locate SDK manager and install required packages
         shell: bash
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
-          SDKMANAGER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -type f -name sdkmanager -path '*/bin/sdkmanager' 2>/dev/null | head -n 1)"
-          if [ -z "$SDKMANAGER" ]; then
-            SDKMANAGER="$(find /usr/local/lib/android/sdk /opt/android-sdk -type f -name sdkmanager -path '*/bin/sdkmanager' 2>/dev/null | head -n 1)"
-          fi
-          if [ -z "$SDKMANAGER" ]; then
-            echo 'Could not locate sdkmanager'; find /usr/local/lib/android/sdk -maxdepth 4 -type f 2>/dev/null | head -100; exit 1
-          fi
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -path '*/bin/sdkmanager' 2>/dev/null | head -n 1)"
+          if [ -z "$SDKMANAGER" ]; then echo 'sdkmanager not found'; exit 1; fi
           echo "Using $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'

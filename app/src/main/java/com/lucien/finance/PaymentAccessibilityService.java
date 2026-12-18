@@ -38,15 +38,18 @@ public class PaymentAccessibilityService extends AccessibilityService {
         collect(root,sb,0);
         String body=sb.toString().replaceAll("\\s+"," ").trim();
         if(body.length()<3) return;
-        // Only accept explicit successful outgoing-payment UI text.
-        if(!(body.contains("支付成功") || body.contains("付款成功") || body.contains("当前状态") && body.contains("支付成功"))) return;
-        if(body.contains("退款") || body.contains("已退回") || body.contains("已全额退款") || body.contains("已被接收")) return;
+        // WeChat Pay chat cards commonly say "已支付" rather than "支付成功".
+        // Do not reject the whole conversation just because an older message mentions a refund.
+        boolean paid = body.contains("已支付") || body.contains("支付成功") || body.contains("付款成功");
+        if(!paid || body.contains("已全额退款") && !body.contains("已支付")) return;
+        // Conversation screens may contain several old cards; prefer the last visible
+        // currency amount, which is normally the newest card in the accessibility tree.
         Matcher m=AMOUNT.matcher(body);
         double amount=-1;
-        if(m.find()) { try { amount=Double.parseDouble(m.group(1).replace(",","")); } catch(Exception ignored){} }
+        while(m.find()) { try { amount=Double.parseDouble(m.group(1).replace(",","")); } catch(Exception ignored){} }
         if(amount<=0) {
             Matcher p=AMOUNT_PLAIN.matcher(body);
-            while(p.find()) { try { double v=Double.parseDouble(p.group(2)); if(v>0 && v<10000000){amount=v;break;} } catch(Exception ignored){} }
+            while(p.find()) { try { double v=Double.parseDouble(p.group(2)); if(v>0 && v<10000000){amount=v;} } catch(Exception ignored){} }
         }
         if(amount<=0 || amount>=10000000) return;
         String merchant=merchant(body);

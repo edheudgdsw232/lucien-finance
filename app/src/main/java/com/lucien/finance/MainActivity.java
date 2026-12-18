@@ -3,6 +3,12 @@ package com.lucien.finance;
 import android.app.Activity;
 import android.os.Bundle;
 import android.content.Intent;
+import android.content.ComponentName;
+import android.provider.Settings;
+import android.text.TextUtils;
+import android.content.SharedPreferences;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import android.net.Uri;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
@@ -70,6 +76,42 @@ public class MainActivity extends Activity {
                 intent.putExtra(Intent.EXTRA_TITLE, pendingFileName);
                 startActivityForResult(intent, CREATE_FILE_REQUEST);
             });
+        }
+
+        @JavascriptInterface public boolean isNotificationAccessEnabled() {
+            String enabled = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+            if (enabled == null) return false;
+            return enabled.contains(new ComponentName(MainActivity.this, ExpenseNotificationListener.class).flattenToString());
+        }
+
+        @JavascriptInterface public void openNotificationAccessSettings() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
+                catch (Exception e) { android.widget.Toast.makeText(MainActivity.this, "无法打开通知权限设置", android.widget.Toast.LENGTH_SHORT).show(); }
+            });
+        }
+
+        @JavascriptInterface public String getPendingExpenseNotifications() {
+            SharedPreferences p = getSharedPreferences("lucien_expense_monitor", MODE_PRIVATE);
+            return p.getString("pending_expenses", "[]");
+        }
+
+        @JavascriptInterface public void acknowledgeExpenseNotifications(String idsJson) {
+            try {
+                JSONArray ids = new JSONArray(idsJson);
+                java.util.HashSet<String> accepted = new java.util.HashSet<>();
+                for (int i = 0; i < ids.length(); i++) accepted.add(ids.optString(i));
+                synchronized (ExpenseNotificationListener.class) {
+                    SharedPreferences p = getSharedPreferences("lucien_expense_monitor", MODE_PRIVATE);
+                    JSONArray old = new JSONArray(p.getString("pending_expenses", "[]"));
+                    JSONArray keep = new JSONArray();
+                    for (int i = 0; i < old.length(); i++) {
+                        JSONObject item = old.optJSONObject(i);
+                        if (item != null && !accepted.contains(item.optString("sourceId"))) keep.put(item);
+                    }
+                    p.edit().putString("pending_expenses", keep.toString()).apply();
+                }
+            } catch (Exception ignored) { }
         }
     }
 

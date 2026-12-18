@@ -49,7 +49,8 @@ public class ExpenseNotificationListener extends NotificationListenerService {
         double amount = -1;
         while (m.find()) {
             try {
-                String rawAmount = m.group(1) != null ? m.group(1) : m.group(2);\n                double candidate = Double.parseDouble(rawAmount.replace(",", ""));
+                String rawAmount = m.group(1) != null ? m.group(1) : m.group(2);
+                double candidate = Double.parseDouble(rawAmount.replace(",", ""));
                 if (candidate > 0 && candidate < 10000000) { amount = candidate; break; }
             } catch (Exception ignored) { }
         }

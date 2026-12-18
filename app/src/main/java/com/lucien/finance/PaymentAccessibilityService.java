@@ -137,13 +137,23 @@ public class PaymentAccessibilityService extends AccessibilityService {
                                 try { amount=Double.parseDouble(matcher.group(1).replace(",","")); }
                                 catch(Exception ignored) {}
                             }
+                            // OCR may omit the visual currency symbol even when it
+                            // correctly reads the amount (e.g. "7.80"). Fall back to
+                            // a standalone decimal, matching the accessibility parser.
+                            if(amount<=0) {
+                                Matcher plain=AMOUNT_PLAIN.matcher(text);
+                                while(plain.find()) {
+                                    try { amount=Double.parseDouble(plain.group(2).replace(",","")); }
+                                    catch(Exception ignored) {}
+                                }
+                            }
                             if(success && !refund && amount>0 && amount<10000000) {
                                 String shop=merchant(text);
                                 recordPayment(pkg,text,text,amount,shop,"本地屏幕OCR");
                             } else {
                                 debug("OCR完成但未满足记账条件；成功标记="+success+
-                                        "；金额="+(amount>0)+"；退款标记="+refund+
-                                        "；文字长度="+text.length());
+                                        "；金额="+(amount>0)+"；解析金额="+(amount>0?String.format(Locale.US,"%.2f",amount):"无")+
+                                        "；退款标记="+refund+"；文字长度="+text.length());
                             }
                         })
                         .addOnFailureListener(e -> debug("本地OCR识别失败："+e.getClass().getSimpleName()))

@@ -47,7 +47,11 @@ public class PaymentAccessibilityService extends AccessibilityService {
         StringBuilder sb=new StringBuilder();
         collect(root,sb,0);
         String body=sb.toString().replaceAll("\\s+"," ").trim();
-        if(body.length()<3) { debug("事件已收到，但页面没有可读文字"); return; }
+        if(body.length()<3) {
+            debug("事件已收到，但页面没有可读文字；微信前台启动本地OCR探测");
+            if("com.tencent.mm".equals(pkg)) captureAndRecognize(pkg);
+            return;
+        }
         String candidate=findPaymentCard(root,0);
         // WeChat's post-payment success screen is a standalone confirmation page.
         // Its accessibility tree may split merchant, status and amount into siblings,
@@ -63,8 +67,10 @@ public class PaymentAccessibilityService extends AccessibilityService {
             boolean currencyAmount=AMOUNT.matcher(body).find();
             boolean plainAmount=AMOUNT_PLAIN.matcher(body).find();
             boolean refund=hasRefundCue(body);
-            if(cue && !refund) {
-                debug("无障碍文字缺少金额，启动本地屏幕OCR；长度="+body.length());
+            if("com.tencent.mm".equals(pkg) && !refund) {
+                debug("微信前台未匹配到付款卡片，独立启动本地屏幕OCR；长度="+body.length()+
+                        "；付款标记="+cue+"；币种金额="+currencyAmount+
+                        "；纯数字金额="+plainAmount+"；事件="+event.getEventType());
                 captureAndRecognize(pkg);
             } else {
                 debug("页面文字已读取但未匹配卡片；长度="+body.length()+

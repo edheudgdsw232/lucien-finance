@@ -7,7 +7,12 @@ android {
         applicationId 'com.lucien.finance'
         minSdk 23
         targetSdk 34
-        versionCode 6
-        versionName '1.7.0'
+        versionCode 7
+        versionName '1.8.0'
     }
+}
+
+dependencies {
+    // Bundled Chinese OCR model; recognition runs locally on-device.
+    implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
 }

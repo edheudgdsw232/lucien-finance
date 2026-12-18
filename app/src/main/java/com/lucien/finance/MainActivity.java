@@ -84,6 +84,8 @@ public class MainActivity extends Activity {
             return enabled.toLowerCase().contains(new ComponentName(MainActivity.this, PaymentAccessibilityService.class).flattenToString().toLowerCase());
         }
 
+        @JavascriptInterface public String getPaymentRecognitionDebug() { return getSharedPreferences("lucien_expense_monitor", MODE_PRIVATE).getString("payment_recognition_debug", "尚未收到微信页面识别事件"); }
+
         @JavascriptInterface public void openPaymentAccessibilitySettings() {
             runOnUiThread(() -> {
                 try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }

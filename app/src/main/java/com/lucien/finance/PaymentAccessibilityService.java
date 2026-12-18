@@ -39,10 +39,25 @@ public class PaymentAccessibilityService extends AccessibilityService {
         String body=sb.toString().replaceAll("\\s+"," ").trim();
         if(body.length()<3) { debug("事件已收到，但页面没有可读文字"); return; }
         String candidate=findPaymentCard(root,0);
-        if(candidate.isEmpty()) { debug("页面文字已读取，但未找到同时包含付款标记和金额的卡片；长度="+body.length()); return; }
+        if(candidate.isEmpty()) {
+            boolean cue=hasPaymentCue(body);
+            boolean currencyAmount=AMOUNT.matcher(body).find();
+            boolean plainAmount=AMOUNT_PLAIN.matcher(body).find();
+            boolean refund=hasRefundCue(body);
+            debug("页面文字已读取但未匹配卡片；长度="+body.length()+
+                    "；付款标记="+cue+"；带币种金额="+currencyAmount+
+                    "；纯数字金额="+plainAmount+"；退款标记="+refund+
+                    "；事件="+event.getEventType());
+            return;
+        }
         Matcher m=AMOUNT.matcher(candidate);
         double amount=-1;
         while(m.find()) { try { amount=Double.parseDouble(m.group(1).replace(",","")); } catch(Exception ignored){} }
+        // Some WeChat accessibility nodes expose "5.00" but omit the ¥ symbol.
+        if(amount<=0) {
+            Matcher plain=AMOUNT_PLAIN.matcher(candidate);
+            while(plain.find()) { try { amount=Double.parseDouble(plain.group(2).replace(",","")); } catch(Exception ignored){} }
+        }
         if(amount<=0 || amount>=10000000) { debug("找到付款卡片，但金额无法解析"); return; }
         String merchant=merchant(candidate);
         String fingerprint=pkg+"|"+String.format(Locale.US,"%.2f",amount)+"|"+merchant+"|"+candidate;
@@ -74,14 +89,22 @@ public class PaymentAccessibilityService extends AccessibilityService {
         collect(n,own,0);
         String text=own.toString().replaceAll("\\s+"," ").trim();
         if(text.isEmpty() || text.length()>=1800) return "";
-        boolean cue=text.contains("已支付") || text.contains("支付成功") ||
-                text.contains("付款成功") || (text.contains("使用") && text.contains("支付"));
-        boolean money=AMOUNT.matcher(text).find();
+        boolean cue=hasPaymentCue(text);
+        // Accept currency-prefixed and plain decimal amounts: WeChat may expose
+        // the amount text without its visual ¥ symbol through Accessibility.
+        boolean money=AMOUNT.matcher(text).find() || AMOUNT_PLAIN.matcher(text).find();
         // Refund exclusion is scoped to this candidate card, not the whole window.
-        boolean refund=text.contains("退款金额") || text.contains("已退款") ||
+        boolean refund=hasRefundCue(text);
+        return cue && money && !refund ? text : "";
+    }
+    private boolean hasPaymentCue(String text) {
+        return text.contains("已支付") || text.contains("支付成功") ||
+                text.contains("付款成功") || (text.contains("使用") && text.contains("支付"));
+    }
+    private boolean hasRefundCue(String text) {
+        return text.contains("退款金额") || text.contains("已退款") ||
                 text.contains("退款成功") || text.contains("已全额退款") ||
                 text.contains("退款到") || text.contains("退款方式");
-        return cue && money && !refund ? text : "";
     }
     private void debug(String value) { try { getSharedPreferences(PREFS,MODE_PRIVATE).edit().putString("payment_recognition_debug",new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date())+" "+value).apply(); } catch(Exception ignored){} }
 

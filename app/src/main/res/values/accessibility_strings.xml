@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_expense_description">仅在微信或支付宝的支付成功页面识别金额与商户，并在本机生成支出记录。不读取或保存聊天记录、联系人、截图或完整页面文本。</string>
+</resources>

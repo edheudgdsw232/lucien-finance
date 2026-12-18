@@ -28,6 +28,7 @@ nav button{border:0;background:none;color:#87928c;font-size:10px;padding:4px 7px
 </style></head>
 <body>
 <main>
+<div id="rateStatus" style="display:none"></div>
 <section id="home" class="view on">
  <div class="balance-card"><div class="eyebrow">总资产净额 · CNY</div><div class="balance" id="net">¥0.00</div><div class="balance-sub">按最新参考汇率折算 · <span id="rateStamp">汇率加载中</span></div>
  <div class="stats"><div><div class="statlabel">本月收入</div><div class="statval pos" id="mi">¥0.00</div></div><div><div class="statlabel">本月支出</div><div class="statval neg" id="mo">¥0.00</div></div></div></div>
@@ -79,7 +80,7 @@ function render(){let m=monthTotals(),net=totalNet(true);$('net').textContent=fm
 function previewConversion(){let n=+$('amount').value||0,c=$('cur').value||'CNY';$('conversion').textContent=n>0?n.toFixed(2)+' '+c+' ≈ '+fmt(n*rate(c))+' CNY':'输入金额后显示人民币折算';$('rateUsed').textContent='1 '+c+' = '+rate(c).toFixed(4)+' CNY'}
 function backup(){download('lucien-finance-backup.json',JSON.stringify(db,null,2),'application/json')}
 function csv(){let r=[['日期','类型','金额','币种','记账汇率','折合人民币','分类','账户','备注'],...db.transactions.map(x=>[x.date,x.type,x.amount,x.currency,x.fxToCny||rate(x.currency),cny(x,true),x.category,x.account,x.note])];download('lucien-finance.csv','\ufeff'+r.map(a=>a.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv;charset=utf-8')}
-function download(name,data,type){let a=document.createElement('a'),u=URL.createObjectURL(new Blob([data],{type}));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+function download(name,data,type){if(window.Android&&Android.saveTextFile){Android.saveTextFile(name,String(data),type);return}let a=document.createElement('a'),u=URL.createObjectURL(new Blob([data],{type}));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function restore(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!Array.isArray(x.transactions)||!Array.isArray(x.goals))throw 0;if(confirm('恢复备份会覆盖当前数据，继续？')){db=x;save();alert('恢复成功')}}catch(_){alert('备份文件无效')}};r.readAsText(f)}
 function clearData(){if(confirm('确定清空全部本地数据？请先备份。')){db={transactions:[],goals:[]};save()}}
 function weekly(){let s=new Date();s.setDate(s.getDate()-6);let from=s.toISOString().slice(0,10),xs=db.transactions.filter(x=>x.date>=from&&x.date<=today),inc=xs.filter(x=>x.type==='income').reduce((s,x)=>s+cny(x,true),0),exp=xs.filter(x=>x.type==='expense').reduce((s,x)=>s+cny(x,true),0);let t='本周财务复盘 '+from+' 至 '+today+'\n人民币折算收入 '+fmt(inc)+'\n人民币折算支出 '+fmt(exp)+'\n净变化 '+fmt(inc-exp)+'\n交易笔数 '+xs.length+'\n储蓄目标：\n'+db.goals.map(g=>g.name+' '+fmt(goalCurrent(g),g.currency)+' / '+fmt(g.target,g.currency)).join('\n');if(navigator.clipboard?.writeText){navigator.clipboard.writeText(t).then(()=>alert('复盘内容已复制，可粘贴给ChatGPT')).catch(()=>prompt('复制复盘内容',t))}else prompt('复制复盘内容',t)}

@@ -39,6 +39,15 @@ public class PaymentAccessibilityService extends AccessibilityService {
         String body=sb.toString().replaceAll("\\s+"," ").trim();
         if(body.length()<3) { debug("事件已收到，但页面没有可读文字"); return; }
         String candidate=findPaymentCard(root,0);
+        // WeChat's post-payment success screen is a standalone confirmation page.
+        // Its accessibility tree may split merchant, status and amount into siblings,
+        // so use the full foreground window only for this highly specific screen.
+        if(candidate.isEmpty() && "com.tencent.mm".equals(pkg) &&
+                body.contains("支付成功") && AMOUNT.matcher(body).find() &&
+                !hasRefundCue(body)) {
+            candidate=body;
+            debug("检测到微信独立支付成功页面，启用整页识别；长度="+body.length());
+        }
         if(candidate.isEmpty()) {
             boolean cue=hasPaymentCue(body);
             boolean currencyAmount=AMOUNT.matcher(body).find();
@@ -128,6 +137,17 @@ public class PaymentAccessibilityService extends AccessibilityService {
         }
     }
     private String merchant(String s) {
+        // On WeChat's success screen, merchant appears after "支付成功"
+        // and before the currency amount (e.g. "支付成功 京东 ¥7.35").
+        int success=s.indexOf("支付成功");
+        if(success>=0) {
+            String tail=s.substring(success+"支付成功".length()).trim();
+            Matcher amount=AMOUNT.matcher(tail);
+            if(amount.find()) {
+                String value=tail.substring(0,amount.start()).trim();
+                if(value.length()>0 && value.length()<50) return value;
+            }
+        }
         String[] stop={"当前状态","支付时间","商品","商户全称","商户名称","收单机构","支付方式","交易单号","订单编号","账单详情","微信支付","支付宝"};
         for(String key:stop){int i=s.indexOf(key); if(i>0){String v=s.substring(0,i).trim(); if(v.length()>1&&v.length()<50)return v;}}
         return "";

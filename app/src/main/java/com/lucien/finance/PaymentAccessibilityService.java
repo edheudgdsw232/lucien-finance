@@ -40,7 +40,7 @@ public class PaymentAccessibilityService extends AccessibilityService {
         if(body.length()<3) return;
         // WeChat Pay chat cards commonly say "已支付" rather than "支付成功".
         // Do not reject the whole conversation just because an older message mentions a refund.
-        boolean paid = body.contains("已支付") || body.contains("支付成功") || body.contains("付款成功");
+        boolean paid = body.contains("已支付") || body.contains("支付成功") || body.contains("付款成功") || ("com.tencent.mm".equals(pkg) && body.contains("使用") && body.contains("支付"));
         if(!paid || body.contains("已全额退款") && !body.contains("已支付")) return;
         // Conversation screens may contain several old cards; prefer the last visible
         // currency amount, which is normally the newest card in the accessibility tree.

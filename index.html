@@ -58,7 +58,7 @@ const K='lucien-finance-v1';let db;try{db=JSON.parse(localStorage.getItem(K)||'{
 db.transactions=db.transactions||[];db.goals=db.goals||[];
 // Migrate legacy goals: preserve their entered starting balance and let the first goal track later net cash flow.
 db.goals.forEach((g,i)=>{if(g.baseCurrent===undefined)g.baseCurrent=Number(g.current)||0;if(!g.createdAt)g.createdAt=Number(g.id)||Date.now();});
-if(db.goals.length&&!db.goals.some(g=>g.autoTrack===true)){db.goals[0].autoTrack=true;db.goals[0].baseCurrent=Number(db.goals[0].current??db.goals[0].baseCurrent)||0;db.goals[0].createdAt=Number(db.goals[0].createdAt??db.goals[0].id)||Date.now();}
+if(db.goals.length){db.goals[0].autoTrack=true;db.goals[0].baseCurrent=Number(db.goals[0].baseCurrent??db.goals[0].current)||0;db.goals[0].createdAt=Number(db.goals[0].createdAt??db.goals[0].id)||Date.now();}
 const $=id=>document.getElementById(id),today=new Date().toISOString().slice(0,10);
 $('date').value=today;
 let rates={CNY:1,USD:6.713,EUR:7.85},rateDate='备用参考汇率',rateSource='Frankfurter参考汇率';

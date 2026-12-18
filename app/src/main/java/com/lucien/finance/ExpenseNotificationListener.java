@@ -23,7 +23,7 @@ public class ExpenseNotificationListener extends NotificationListenerService {
     private static final String QUEUE = "pending_expenses";
     private static final String WECHAT = "com.tencent.mm";
     private static final String ALIPAY = "com.eg.android.AlipayGphone";
-    private static final Pattern AMOUNT = Pattern.compile("(?:[¥￥]\\s*)?([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?|[0-9]+(?:\\.[0-9]{1,2})?)\\s*(?:元|人民币)?");
+    private static final Pattern AMOUNT = Pattern.compile("(?:[¥￥]\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)|([0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\s*元)");
     private static final Pattern MERCHANT_1 = Pattern.compile("(?:你在|您在)(.{2,32}?)(?:消费|付款|支付)");
     private static final Pattern MERCHANT_2 = Pattern.compile("(?:付款给|支付给|向)(.{2,32}?)(?:付款|支付|成功|消费|\\s|，|。|$)");
 
@@ -49,7 +49,7 @@ public class ExpenseNotificationListener extends NotificationListenerService {
         double amount = -1;
         while (m.find()) {
             try {
-                double candidate = Double.parseDouble(m.group(1).replace(",", ""));
+                String rawAmount = m.group(1) != null ? m.group(1) : m.group(2);\n                double candidate = Double.parseDouble(rawAmount.replace(",", ""));
                 if (candidate > 0 && candidate < 10000000) { amount = candidate; break; }
             } catch (Exception ignored) { }
         }

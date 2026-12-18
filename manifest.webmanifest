@@ -4,8 +4,16 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0b1220",
-  "theme_color": "#101a2b",
+  "background_color": "#edf3fb",
+  "theme_color": "#edf3fb",
   "lang": "zh-CN",
-  "description": "个人财务管理与储蓄目标追踪"
+  "description": "个人财务管理与储蓄目标追踪",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
 }

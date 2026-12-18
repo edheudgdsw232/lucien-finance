@@ -78,6 +78,19 @@ public class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface public boolean isPaymentAccessibilityEnabled() {
+            String enabled = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (enabled == null) return false;
+            return enabled.toLowerCase().contains(new ComponentName(MainActivity.this, PaymentAccessibilityService.class).flattenToString().toLowerCase());
+        }
+
+        @JavascriptInterface public void openPaymentAccessibilitySettings() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+                catch (Exception e) { android.widget.Toast.makeText(MainActivity.this, "无法打开无障碍设置", android.widget.Toast.LENGTH_SHORT).show(); }
+            });
+        }
+
         @JavascriptInterface public boolean isNotificationAccessEnabled() {
             String enabled = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
             if (enabled == null) return false;

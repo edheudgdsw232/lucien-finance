@@ -43,7 +43,11 @@ public class PaymentAccessibilityService extends AccessibilityService {
            event.getEventType()!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
            event.getEventType()!=AccessibilityEvent.TYPE_VIEW_SCROLLED) return;
         AccessibilityNodeInfo root=getRootInActiveWindow();
-        if(root==null) { debug("已收到微信事件，但当前窗口 root=null；eventType="+event.getEventType()); return; }
+        if(root==null) {
+            debug("已收到微信事件，但当前窗口 root=null；尝试直接对当前屏幕进行本地OCR；eventType="+event.getEventType());
+            if("com.tencent.mm".equals(pkg)) captureAndRecognize(pkg);
+            return;
+        }
         StringBuilder sb=new StringBuilder();
         collect(root,sb,0);
         String body=sb.toString().replaceAll("\\s+"," ").trim();

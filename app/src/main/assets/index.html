@@ -49,6 +49,8 @@ nav button{border:0;background:none;color:#87928c;font-size:10px;padding:4px 7px
 <script>
 const K='lucien-finance-v1';let db;try{db=JSON.parse(localStorage.getItem(K)||'{"transactions":[],"goals":[]}')}catch(e){db={transactions:[],goals:[]}}
 db.transactions=db.transactions||[];db.goals=db.goals||[];
+// Migrate legacy goals: preserve their entered starting balance and let the first goal track later net cash flow.
+db.goals.forEach((g,i)=>{if(g.autoTrack===undefined){g.autoTrack=(i===0);g.baseCurrent=Number(g.current)||0;g.createdAt=Number(g.id)||Date.now();}});
 const $=id=>document.getElementById(id),today=new Date().toISOString().slice(0,10);
 $('date').value=today;
 let rates={CNY:1,USD:6.713,EUR:7.85},rateDate='备用参考汇率',rateSource='Frankfurter参考汇率';

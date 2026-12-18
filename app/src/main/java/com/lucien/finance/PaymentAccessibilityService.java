@@ -4,6 +4,14 @@ import android.accessibilityservice.AccessibilityService;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.hardware.HardwareBuffer;
+import android.os.Build;
+import android.view.Display;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.security.MessageDigest;
@@ -23,6 +31,8 @@ public class PaymentAccessibilityService extends AccessibilityService {
     private static final Pattern AMOUNT_PLAIN=Pattern.compile("(^|\\s)([0-9]+\\.[0-9]{2})(?=\\s|$)");
     private long lastAt=0;
     private String lastHash="";
+    private long lastScreenshotAt=0;
+    private boolean screenshotInFlight=false;
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if(event==null) return;
@@ -53,10 +63,15 @@ public class PaymentAccessibilityService extends AccessibilityService {
             boolean currencyAmount=AMOUNT.matcher(body).find();
             boolean plainAmount=AMOUNT_PLAIN.matcher(body).find();
             boolean refund=hasRefundCue(body);
-            debug("页面文字已读取但未匹配卡片；长度="+body.length()+
-                    "；付款标记="+cue+"；带币种金额="+currencyAmount+
-                    "；纯数字金额="+plainAmount+"；退款标记="+refund+
-                    "；事件="+event.getEventType());
+            if(cue && !refund) {
+                debug("无障碍文字缺少金额，启动本地屏幕OCR；长度="+body.length());
+                captureAndRecognize(pkg);
+            } else {
+                debug("页面文字已读取但未匹配卡片；长度="+body.length()+
+                        "；付款标记="+cue+"；带币种金额="+currencyAmount+
+                        "；纯数字金额="+plainAmount+"；退款标记="+refund+
+                        "；事件="+event.getEventType());
+            }
             return;
         }
         Matcher m=AMOUNT.matcher(candidate);
@@ -69,23 +84,100 @@ public class PaymentAccessibilityService extends AccessibilityService {
         }
         if(amount<=0 || amount>=10000000) { debug("找到付款卡片，但金额无法解析"); return; }
         String merchant=merchant(candidate);
-        String fingerprint=pkg+"|"+String.format(Locale.US,"%.2f",amount)+"|"+merchant+"|"+candidate;
+        recordPayment(pkg,candidate,body,amount,merchant,"无障碍界面识别");
+    }
+    private void captureAndRecognize(final String pkg) {
+        if(Build.VERSION.SDK_INT<30) {
+            debug("当前Android版本不支持无障碍截图OCR（需要Android 11及以上）");
+            return;
+        }
+        long now=System.currentTimeMillis();
+        if(screenshotInFlight || now-lastScreenshotAt<1500) return;
+        screenshotInFlight=true;
+        lastScreenshotAt=now;
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY,getMainExecutor(),new TakeScreenshotCallback() {
+                @Override public void onSuccess(ScreenshotResult result) {
+                    Bitmap bitmap=null;
+                    try {
+                        HardwareBuffer buffer=result.getHardwareBuffer();
+                        bitmap=Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
+                        buffer.close();
+                    } catch(Exception e) {
+                        screenshotInFlight=false;
+                        debug("屏幕截图转换失败："+e.getClass().getSimpleName());
+                        return;
+                    }
+                    if(bitmap==null) {
+                        screenshotInFlight=false;
+                        debug("屏幕截图为空，无法进行OCR");
+                        return;
+                    }
+                    final Bitmap imageBitmap=bitmap;
+                    final TextRecognizer recognizer=TextRecognition.getClient(
+                            new ChineseTextRecognizerOptions.Builder().build());
+                    recognizer.process(InputImage.fromBitmap(imageBitmap,0))
+                        .addOnSuccessListener(resultText -> {
+                            String text=resultText.getText()==null?"":resultText.getText();
+                            boolean success=text.contains("支付成功") || text.contains("付款成功");
+                            boolean refund=hasRefundCue(text);
+                            Matcher matcher=AMOUNT.matcher(text);
+                            double amount=-1;
+                            while(matcher.find()) {
+                                try { amount=Double.parseDouble(matcher.group(1).replace(",","")); }
+                                catch(Exception ignored) {}
+                            }
+                            if(success && !refund && amount>0 && amount<10000000) {
+                                String shop=merchant(text);
+                                recordPayment(pkg,text,text,amount,shop,"本地屏幕OCR");
+                            } else {
+                                debug("OCR完成但未满足记账条件；成功标记="+success+
+                                        "；金额="+(amount>0)+"；退款标记="+refund+
+                                        "；文字长度="+text.length());
+                            }
+                        })
+                        .addOnFailureListener(e -> debug("本地OCR识别失败："+e.getClass().getSimpleName()))
+                        .addOnCompleteListener(task -> {
+                            imageBitmap.recycle();
+                            recognizer.close();
+                            screenshotInFlight=false;
+                        });
+                }
+                @Override public void onFailure(int errorCode) {
+                    screenshotInFlight=false;
+                    debug("Android拒绝屏幕截图；错误码="+errorCode);
+                }
+            });
+        } catch(Exception e) {
+            screenshotInFlight=false;
+            debug("启动屏幕OCR失败："+e.getClass().getSimpleName());
+        }
+    }
+
+    private void recordPayment(String pkg,String candidate,String body,double amount,
+                               String merchant,String source) {
+        if(amount<=0 || amount>=10000000) return;
+        String fingerprint=pkg+"|"+String.format(Locale.US,"%.2f",amount)+"|"+
+                merchant+"|"+(System.currentTimeMillis()/30000);
         String hash=sha(fingerprint);
         long now=System.currentTimeMillis();
-        if(hash.equals(lastHash) && now-lastAt<12000) return;
+        if(hash.equals(lastHash) && now-lastAt<30000) return;
         lastHash=hash; lastAt=now;
         try {
             JSONObject item=new JSONObject();
-            item.put("id",now); item.put("sourceId","a11y-"+hash);
+            item.put("id",now); item.put("sourceId","payment-"+hash);
             item.put("type","expense"); item.put("amount",amount);
             item.put("currency","CNY"); item.put("fxToCny",1);
             item.put("date",new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date(now)));
             item.put("category",category(merchant+" "+body));
             item.put("account","com.tencent.mm".equals(pkg)?"微信支付":"支付宝");
             item.put("note",merchant.isEmpty()?"前台支付页面识别":merchant);
-            item.put("source","无障碍界面识别"); enqueue(item); debug("识别成功："+String.format(Locale.US,"¥%.2f",amount));
-        } catch(Exception ignored){}
+            item.put("source",source); enqueue(item);
+            debug(source+"识别成功："+String.format(Locale.US,"¥%.2f",amount)+
+                    (merchant.isEmpty()?"":"；商户="+merchant));
+        } catch(Exception e) { debug("写入本地记账队列失败："+e.getClass().getSimpleName()); }
     }
+
     private String findPaymentCard(AccessibilityNodeInfo n,int depth) {
         if(n==null || depth>24) return "";
         // Search smaller child subtrees first. Never let an unrelated refund elsewhere

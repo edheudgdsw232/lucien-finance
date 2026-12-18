@@ -33,7 +33,7 @@ public class PaymentAccessibilityService extends AccessibilityService {
            event.getEventType()!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
            event.getEventType()!=AccessibilityEvent.TYPE_VIEW_SCROLLED) return;
         AccessibilityNodeInfo root=getRootInActiveWindow();
-        if(root==null) return;
+        if(root==null) { debug("已收到微信事件，但当前窗口 root=null；eventType="+event.getEventType()); return; }
         StringBuilder sb=new StringBuilder();
         collect(root,sb,0);
         String body=sb.toString().replaceAll("\\s+"," ").trim();
@@ -64,14 +64,24 @@ public class PaymentAccessibilityService extends AccessibilityService {
     }
     private String findPaymentCard(AccessibilityNodeInfo n,int depth) {
         if(n==null || depth>24) return "";
-        StringBuilder own=new StringBuilder(); collect(n,own,0);
+        // Search smaller child subtrees first. Never let an unrelated refund elsewhere
+        // on the chat screen veto a valid payment card.
+        for(int i=0;i<n.getChildCount();i++) {
+            String found=findPaymentCard(n.getChild(i),depth+1);
+            if(!found.isEmpty()) return found;
+        }
+        StringBuilder own=new StringBuilder();
+        collect(n,own,0);
         String text=own.toString().replaceAll("\\s+"," ").trim();
-        boolean cue=text.contains("已支付") || text.contains("支付成功") || text.contains("付款成功") || (text.contains("使用") && text.contains("支付"));
+        if(text.isEmpty() || text.length()>=1800) return "";
+        boolean cue=text.contains("已支付") || text.contains("支付成功") ||
+                text.contains("付款成功") || (text.contains("使用") && text.contains("支付"));
         boolean money=AMOUNT.matcher(text).find();
-        boolean refund=text.contains("退款金额") || text.contains("已退款") || text.contains("退款成功") || text.contains("已全额退款") || text.contains("退款到");
-        if(cue && money && !refund && text.length()<1800) return text;
-        for(int i=0;i<n.getChildCount();i++){ String found=findPaymentCard(n.getChild(i),depth+1); if(!found.isEmpty()) return found; }
-        return "";
+        // Refund exclusion is scoped to this candidate card, not the whole window.
+        boolean refund=text.contains("退款金额") || text.contains("已退款") ||
+                text.contains("退款成功") || text.contains("已全额退款") ||
+                text.contains("退款到") || text.contains("退款方式");
+        return cue && money && !refund ? text : "";
     }
     private void debug(String value) { try { getSharedPreferences(PREFS,MODE_PRIVATE).edit().putString("payment_recognition_debug",new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date())+" "+value).apply(); } catch(Exception ignored){} }
 

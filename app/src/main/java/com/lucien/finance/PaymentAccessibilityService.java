@@ -129,8 +129,12 @@ public class PaymentAccessibilityService extends AccessibilityService {
                     recognizer.process(InputImage.fromBitmap(imageBitmap,0))
                         .addOnSuccessListener(resultText -> {
                             String text=resultText.getText()==null?"":resultText.getText();
-                            boolean success=text.contains("支付成功") || text.contains("付款成功");
-                            boolean refund=hasRefundCue(text);
+                            String normalized=normalizeOcrText(text);
+                            boolean explicitFailure=containsAny(normalized,
+                                    "支付失败","付款失败","交易失败","支付取消","付款取消","已退款","退款成功","退款金额");
+                            boolean success=!explicitFailure && containsAny(normalized,
+                                    "支付成功","付款成功","交易成功","付款完成","支付完成");
+                            boolean refund=hasRefundCue(normalized);
                             Matcher matcher=AMOUNT.matcher(text);
                             double amount=-1;
                             while(matcher.find()) {
@@ -152,8 +156,12 @@ public class PaymentAccessibilityService extends AccessibilityService {
                                 recordPayment(pkg,text,text,amount,shop,"本地屏幕OCR");
                             } else {
                                 debug("OCR完成但未满足记账条件；成功标记="+success+
+                                        "；支付词="+normalized.contains("支付")+
+                                        "；成功词="+normalized.contains("成功")+
+                                        "；失败词="+explicitFailure+
                                         "；金额="+(amount>0)+"；解析金额="+(amount>0?String.format(Locale.US,"%.2f",amount):"无")+
-                                        "；退款标记="+refund+"；文字长度="+text.length());
+                                        "；退款标记="+refund+"；京东标记="+normalized.contains("京东")+
+                                        "；文字长度="+text.length());
                             }
                         })
                         .addOnFailureListener(e -> debug("本地OCR识别失败："+e.getClass().getSimpleName()))
@@ -172,6 +180,19 @@ public class PaymentAccessibilityService extends AccessibilityService {
             screenshotInFlight=false;
             debug("启动屏幕OCR失败："+e.getClass().getSimpleName());
         }
+    }
+
+    private String normalizeOcrText(String value) {
+        if(value==null) return "";
+        // ML Kit may split Chinese status words across lines or insert spaces/punctuation.
+        return value.replaceAll("\\s+","")
+                .replaceAll("[，。,.!?！？:：;；、·•\\-—_]+","");
+    }
+
+    private boolean containsAny(String value,String... terms) {
+        if(value==null) return false;
+        for(String term:terms) if(value.contains(term)) return true;
+        return false;
     }
 
     private void recordPayment(String pkg,String candidate,String body,double amount,

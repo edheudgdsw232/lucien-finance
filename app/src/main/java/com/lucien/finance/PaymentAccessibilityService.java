@@ -132,25 +132,15 @@ public class PaymentAccessibilityService extends AccessibilityService {
                             String normalized=normalizeOcrText(text);
                             boolean explicitFailure=containsAny(normalized,
                                     "支付失败","付款失败","交易失败","支付取消","付款取消","已退款","退款成功","退款金额");
-                            boolean success=!explicitFailure && containsAny(normalized,
-                                    "支付成功","付款成功","交易成功","付款完成","支付完成");
                             boolean refund=hasRefundCue(normalized);
-                            Matcher matcher=AMOUNT.matcher(text);
-                            double amount=-1;
-                            while(matcher.find()) {
-                                try { amount=Double.parseDouble(matcher.group(1).replace(",","")); }
-                                catch(Exception ignored) {}
-                            }
-                            // OCR may omit the visual currency symbol even when it
-                            // correctly reads the amount (e.g. "7.80"). Fall back to
-                            // a standalone decimal, matching the accessibility parser.
-                            if(amount<=0) {
-                                Matcher plain=AMOUNT_PLAIN.matcher(text);
-                                while(plain.find()) {
-                                    try { amount=Double.parseDouble(plain.group(2).replace(",","")); }
-                                    catch(Exception ignored) {}
-                                }
-                            }
+                            double amount=parseOcrAmount(normalized);
+                            // The WeChat success screen also contains the distinctive
+                            // "Return to merchant" action. Some OEM/font combinations
+                            // cause ML Kit to miss the final 成功 characters.
+                            boolean explicitSuccess=containsAny(normalized,
+                                    "支付成功","付款成功","交易成功","付款完成","支付完成");
+                            boolean success=!explicitFailure && (explicitSuccess ||
+                                    (normalized.contains("支付") && normalized.contains("返回商家") && amount>0));
                             if(success && !refund && amount>0 && amount<10000000) {
                                 String shop=merchant(text);
                                 recordPayment(pkg,text,text,amount,shop,"本地屏幕OCR");
@@ -161,6 +151,8 @@ public class PaymentAccessibilityService extends AccessibilityService {
                                         "；失败词="+explicitFailure+
                                         "；金额="+(amount>0)+"；解析金额="+(amount>0?String.format(Locale.US,"%.2f",amount):"无")+
                                         "；退款标记="+refund+"；京东标记="+normalized.contains("京东")+
+                                        "；返回商家标记="+normalized.contains("返回商家")+
+                                        "；OCR原文片段="+text.replaceAll("\\s+"," ").substring(0,Math.min(120,text.replaceAll("\\s+"," ").length()))+
                                         "；文字长度="+text.length());
                             }
                         })
@@ -180,6 +172,24 @@ public class PaymentAccessibilityService extends AccessibilityService {
             screenshotInFlight=false;
             debug("启动屏幕OCR失败："+e.getClass().getSimpleName());
         }
+    }
+
+    private double parseOcrAmount(String normalized) {
+        if(normalized==null || normalized.isEmpty()) return -1;
+        Matcher currency=AMOUNT.matcher(normalized);
+        double amount=-1;
+        while(currency.find()) {
+            try { amount=Double.parseDouble(currency.group(1).replace(",","")); }
+            catch(Exception ignored) {}
+        }
+        if(amount>0) return amount;
+        // Accept a decimal even when OCR attaches it directly to Chinese text.
+        Matcher decimal=Pattern.compile("(?<![0-9])([0-9]{1,6}\\.[0-9]{2})(?![0-9])").matcher(normalized);
+        while(decimal.find()) {
+            try { amount=Double.parseDouble(decimal.group(1)); }
+            catch(Exception ignored) {}
+        }
+        return amount;
     }
 
     private String normalizeOcrText(String value) {

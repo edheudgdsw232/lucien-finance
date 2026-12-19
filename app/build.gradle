@@ -7,8 +7,8 @@ android {
         applicationId 'com.lucien.finance'
         minSdk 23
         targetSdk 34
-        versionCode 8
-        versionName '1.9.0'
+        versionCode 9
+        versionName '1.9.1'
     }
 }
 

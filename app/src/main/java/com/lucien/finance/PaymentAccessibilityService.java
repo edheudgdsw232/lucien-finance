@@ -33,6 +33,8 @@ public class PaymentAccessibilityService extends AccessibilityService {
     private String lastHash="";
     private long lastScreenshotAt=0;
     private boolean screenshotInFlight=false;
+    private final android.os.Handler retryHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable retryCapture=()->captureAndRecognize("com.tencent.mm");
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if(event==null) return;
@@ -42,6 +44,12 @@ public class PaymentAccessibilityService extends AccessibilityService {
         if(event.getEventType()!=AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
            event.getEventType()!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
            event.getEventType()!=AccessibilityEvent.TYPE_VIEW_SCROLLED) return;
+        if("com.tencent.mm".equals(pkg) && event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            retryHandler.removeCallbacks(retryCapture);
+            retryHandler.postDelayed(retryCapture,650);
+            retryHandler.postDelayed(retryCapture,1500);
+            retryHandler.postDelayed(retryCapture,2600);
+        }
         AccessibilityNodeInfo root=getRootInActiveWindow();
         if(root==null) {
             debug("已收到微信事件，但当前窗口 root=null；尝试直接对当前屏幕进行本地OCR；eventType="+event.getEventType());
@@ -101,8 +109,10 @@ public class PaymentAccessibilityService extends AccessibilityService {
             debug("当前Android版本不支持无障碍截图OCR（需要Android 11及以上）");
             return;
         }
+        AccessibilityNodeInfo active=getRootInActiveWindow();
+        if(active==null || !pkg.contentEquals(active.getPackageName()==null?"":active.getPackageName())) return;
         long now=System.currentTimeMillis();
-        if(screenshotInFlight || now-lastScreenshotAt<1500) return;
+        if(screenshotInFlight || now-lastScreenshotAt<400) return;
         screenshotInFlight=true;
         lastScreenshotAt=now;
         try {
@@ -133,14 +143,13 @@ public class PaymentAccessibilityService extends AccessibilityService {
                             boolean explicitFailure=containsAny(normalized,
                                     "支付失败","付款失败","交易失败","支付取消","付款取消","已退款","退款成功","退款金额");
                             boolean refund=hasRefundCue(normalized);
-                            double amount=parseOcrAmount(normalized);
+                            double amount=parseOcrAmount(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC));
                             // The WeChat success screen also contains the distinctive
                             // "Return to merchant" action. Some OEM/font combinations
                             // cause ML Kit to miss the final 成功 characters.
                             boolean explicitSuccess=containsAny(normalized,
                                     "支付成功","付款成功","交易成功","付款完成","支付完成");
-                            boolean success=!explicitFailure && (explicitSuccess ||
-                                    (normalized.contains("支付") && normalized.contains("返回商家") && amount>0));
+                            boolean success=!explicitFailure && explicitSuccess && normalized.contains("返回商家");
                             if(success && !refund && amount>0 && amount<10000000) {
                                 String shop=merchant(text);
                                 recordPayment(pkg,text,text,amount,shop,"本地屏幕OCR");
@@ -152,7 +161,6 @@ public class PaymentAccessibilityService extends AccessibilityService {
                                         "；金额="+(amount>0)+"；解析金额="+(amount>0?String.format(Locale.US,"%.2f",amount):"无")+
                                         "；退款标记="+refund+"；京东标记="+normalized.contains("京东")+
                                         "；返回商家标记="+normalized.contains("返回商家")+
-                                        "；OCR原文片段="+text.replaceAll("\\s+"," ").substring(0,Math.min(120,text.replaceAll("\\s+"," ").length()))+
                                         "；文字长度="+text.length());
                             }
                         })
@@ -176,10 +184,10 @@ public class PaymentAccessibilityService extends AccessibilityService {
 
     private double parseOcrAmount(String normalized) {
         if(normalized==null || normalized.isEmpty()) return -1;
-        Matcher currency=AMOUNT.matcher(normalized);
+        Matcher currency=Pattern.compile("[¥￥]\\s*([0-9][0-9,]*\\s*\\.\\s*[0-9]{2})(?![0-9])").matcher(normalized);
         double amount=-1;
         while(currency.find()) {
-            try { amount=Double.parseDouble(currency.group(1).replace(",","")); }
+            try { amount=Double.parseDouble(currency.group(1).replace(",","").replaceAll("\\s+","")); }
             catch(Exception ignored) {}
         }
         if(amount>0) return amount;
